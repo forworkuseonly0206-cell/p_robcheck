@@ -6,8 +6,8 @@ export type Currency = 'INR' | 'USD'
 // The server uses these numbers to charge; the browser only uses them to display.
 // Amounts are in the smallest unit: paise for INR (49900 = ₹499), cents for USD (900 = $9).
 export const PLANS = {
-  pro_monthly: { name: 'ProbCheck Pro (1 month)', days: 30, prices: { INR: 49900, USD: 900 } },
-  pro_yearly: { name: 'ProbCheck Pro (1 year)', days: 365, prices: { INR: 499900, USD: 9000 } },
+  pro_monthly: { name: 'ProbCheck Pro (1 month)', days: 30, prices: { INR: 111400, USD: 1200 } },
+  pro_yearly: { name: 'ProbCheck Pro (1 year)', days: 365, prices: { INR: 1021700, USD: 110000 } },
 } as const
 
 export type PlanKey = keyof typeof PLANS
