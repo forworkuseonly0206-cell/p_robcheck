@@ -1,4 +1,4 @@
-// app/api/scan/route.ts (COMPLETE FILE - replace the old one)
+// app/api/scan/route.ts (COMPLETE FILE)
 import { advancedAnalyzeFiles, analyzeFiles } from "@/lib/precise-scanner"
 import { NextResponse } from "next/server"
 import AdmZip from "adm-zip"
@@ -21,24 +21,30 @@ import { logAudit } from "@/lib/audit-log"
 export const runtime = "nodejs"
 export const maxDuration = 60
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024   // 25 MB
-const MAX_ENTRIES = 5000                    // max files inside ZIP
-const MAX_ENTRY_BYTES = 1 * 1024 * 1024     // 1 MB per unpacked file
-const MAX_TOTAL_BYTES = 50 * 1024 * 1024    // 50 MB total unpacked
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024 // 25 MB
+const MAX_ENTRIES = 5000 // max files inside ZIP
+const MAX_ENTRY_BYTES = 1 * 1024 * 1024 // 1 MB per unpacked file
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024 // 50 MB total unpacked
 const MAX_FILES_TO_SCAN = 30
 
 const GENERIC_SERVER_ERROR = "The scan failed because of a server error. Please try again."
 const GENERIC_SCANNER_ERROR = "The scanner could not complete this scan. Please try again."
 
 const SKIP_DIRS = [
-  "node_modules", ".git", ".next", "dist", "build", "out",
-  "coverage", "vendor", "__pycache__", ".venv", "venv",
+  "node_modules",
+  ".git",
+  ".next",
+  "dist",
+  "build",
+  "out",
+  "coverage",
+  "vendor",
+  "__pycache__",
+  ".venv",
+  "venv",
 ]
 
-const SKIP_FILES = [
-  ".min.js", ".min.css", ".map", ".lock",
-  "package-lock.json", "yarn.lock",
-]
+const SKIP_FILES = [".min.js", ".min.css", ".map", ".lock", "package-lock.json", "yarn.lock"]
 
 const LANGUAGE_EXTENSIONS: Record<string, string[]> = {
   javascript: [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"],
@@ -57,8 +63,11 @@ const ALL_CODE_EXTENSIONS = Array.from(new Set(Object.values(LANGUAGE_EXTENSIONS
 
 function getAllowedExtensions(language: string): string[] {
   if (!language || language === "all") return ALL_CODE_EXTENSIONS
-  const picked = language.split(",").map(l => l.trim().toLowerCase()).filter(Boolean)
-  const exts = picked.flatMap(l => LANGUAGE_EXTENSIONS[l] || [])
+  const picked = language
+    .split(",")
+    .map((l) => l.trim().toLowerCase())
+    .filter(Boolean)
+  const exts = picked.flatMap((l) => LANGUAGE_EXTENSIONS[l] || [])
   return exts.length ? Array.from(new Set(exts)) : ALL_CODE_EXTENSIONS
 }
 
@@ -82,9 +91,9 @@ function extractMatchingFiles(sortedEntries: any[], allowedExtensions: string[])
     if (entry.isDirectory) continue
     const path = entry.entryName.toLowerCase()
 
-    if (SKIP_DIRS.some(d => path.includes(`/${d}/`) || path.startsWith(`${d}/`))) continue
-    if (SKIP_FILES.some(ext => path.endsWith(ext))) continue
-    if (!allowedExtensions.some(ext => path.endsWith(ext))) continue
+    if (SKIP_DIRS.some((d) => path.includes(`/${d}/`) || path.startsWith(`${d}/`))) continue
+    if (SKIP_FILES.some((ext) => path.endsWith(ext))) continue
+    if (!allowedExtensions.some((ext) => path.endsWith(ext))) continue
 
     matchedCount++
     if (files.length >= MAX_FILES_TO_SCAN) continue
@@ -195,7 +204,6 @@ export async function POST(req: Request) {
       return aTest - bTest || a.entryName.localeCompare(b.entryName)
     })
 
-    // Scan all supported languages in the ZIP so multi-language projects never skip files
     let { files, matchedCount } = extractMatchingFiles(sortedEntries, ALL_CODE_EXTENSIONS)
     if (files.length === 0) {
       const fallback = extractMatchingFiles(sortedEntries, getAllowedExtensions(language))
@@ -206,14 +214,20 @@ export async function POST(req: Request) {
     const safeFiles = files.slice(0, MAX_FILES_TO_SCAN)
     const coverageWarnings =
       matchedCount > safeFiles.length
-        ? [`Only ${safeFiles.length} of ${matchedCount} matching files were scanned. The other ${matchedCount - safeFiles.length} were not checked.`]
+        ? [
+            `Only ${safeFiles.length} of ${matchedCount} matching files were scanned. The other ${
+              matchedCount - safeFiles.length
+            } were not checked.`,
+          ]
         : []
 
     if (safeFiles.length === 0) {
       throw new HttpError("No scannable code files were found in this ZIP.", 400)
     }
 
-    console.log(`📊 Scanning ${safeFiles.length} files with ${isPro ? "🚀 ADVANCED (Pro)" : "⚡ BASIC (Free)"} tier`)
+    console.log(
+      `📊 Scanning ${safeFiles.length} files with ${isPro ? "🚀 ADVANCED (Pro)" : "⚡ BASIC (Free)"} tier`
+    )
 
     const report = isPro
       ? await advancedAnalyzeFiles(safeFiles, {

@@ -1,11 +1,20 @@
-// lib/openai.ts (COMPLETE FILE - Zero-Sleep Multi-Model & Multi-Key Rotator)
+// lib/openai.ts (COMPLETE FILE - Option B Pro Flagship + Claude Fallback Router)
 
 const SYSTEM_PROMPT =
   "You are Principal Bug Bounty Triager AI for ProbCheck (probcheck.in). " +
   "You audit source code with 100% deterministic accuracy and zero false positives. " +
   "Return ONLY a valid JSON array with no markdown formatting."
 
-// 5 independent Groq rate-limit buckets. If one model hits 429, we switch in 0ms.
+// Pro Flagship Groq Pool: prioritizes heavy reasoning/coding models when Claude isn't funded yet
+const PRO_FLAGSHIP_GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "llama-3.3-70b-versatile",
+  "openai/gpt-oss-20b",
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+  "llama-3.1-8b-instant",
+]
+
+// Free Tier Groq Pool: balanced rotation across available models
 const FREE_GROQ_MODELS = [
   "llama-3.3-70b-versatile",
   "openai/gpt-oss-120b",
@@ -14,12 +23,8 @@ const FREE_GROQ_MODELS = [
   "llama-3.1-8b-instant",
 ]
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * Collects all configured Groq keys.
- * You can put comma-separated keys inside GROQ_API_KEY or add GROQ_API_KEY_2 / GROQ_API_KEY_3 in Vercel.
- */
 function getGroqApiKeys(): string[] {
   const raw = [
     process.env.GROQ_API_KEY,
@@ -32,16 +37,21 @@ function getGroqApiKeys(): string[] {
 
   return raw
     .split(",")
-    .map(k => k.trim())
+    .map((k) => k.trim())
     .filter(Boolean)
 }
 
 let roundRobinCounter = 0
 
-/**
- * FREE TIER: Instant rotation across Keys x Models with zero 6-second blocking sleeps
- */
-export async function callGeminiJSON(prompt: string): Promise<string> {
+// Temporary cooldown (15 mins) when Claude has no credits/quota so Pro scans don't stall
+let claudeCooldownUntil = 0
+const CLAUDE_COOLDOWN_MS = 15 * 60 * 1000
+
+async function runGroqPool(
+  prompt: string,
+  models: string[],
+  maxTokens = 4000
+): Promise<string> {
   const keys = getGroqApiKeys()
   if (keys.length === 0) {
     throw new Error("Groq API not configured")
@@ -54,7 +64,7 @@ export async function callGeminiJSON(prompt: string): Promise<string> {
   for (let k = 0; k < keys.length; k++) {
     const apiKey = keys[(startKeyIndex + k) % keys.length]
 
-    for (const groqModel of FREE_GROQ_MODELS) {
+    for (const groqModel of models) {
       try {
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
@@ -69,9 +79,9 @@ export async function callGeminiJSON(prompt: string): Promise<string> {
               { role: "user", content: prompt },
             ],
             temperature: 0,
-            max_tokens: 4000,
+            max_tokens: maxTokens,
           }),
-          signal: AbortSignal.timeout(14_000),
+          signal: AbortSignal.timeout(12_000),
         })
 
         if (response.ok) {
@@ -82,25 +92,22 @@ export async function callGeminiJSON(prompt: string): Promise<string> {
         lastStatus = response.status
         lastErrorText = await response.text().catch(() => "")
 
-        // On 429 Rate Limit or 5xx, switch IMMEDIATELY (0ms) to the next model bucket
         if (lastStatus === 429 || lastStatus >= 500) {
-          console.warn(`⚡ Groq ${lastStatus} on ${groqModel} — switching immediately to next model...`)
+          console.warn(`⚡ Groq ${lastStatus} on ${groqModel} — switching immediately...`)
           continue
         }
 
-        // On 400/404 model error, try the next model in the pool
         if (lastStatus === 404 || lastStatus === 400) {
           continue
         }
-      } catch (err: any) {
-        console.warn(`⚡ Groq timeout/network error on ${groqModel} — switching to next model...`)
+      } catch {
+        console.warn(`⚡ Groq timeout/network error on ${groqModel} — switching model...`)
         continue
       }
     }
   }
 
-  // Final quick retry on llama-3.1-8b-instant after a brief 800ms pause
-  await sleep(800)
+  await sleep(600)
   try {
     const fallbackRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -115,9 +122,9 @@ export async function callGeminiJSON(prompt: string): Promise<string> {
           { role: "user", content: prompt },
         ],
         temperature: 0,
-        max_tokens: 4000,
+        max_tokens: maxTokens,
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(9_000),
     })
     if (fallbackRes.ok) {
       const data = await fallbackRes.json()
@@ -132,18 +139,32 @@ export async function callGeminiJSON(prompt: string): Promise<string> {
 }
 
 /**
- * PRO TIER: Claude Sonnet 4 (with automatic fallback to Groq pool if Claude is unavailable)
+ * FREE TIER: Fast multi-model Groq pool
+ */
+export async function callGeminiJSON(prompt: string): Promise<string> {
+  return runGroqPool(prompt, FREE_GROQ_MODELS, 4000)
+}
+
+/**
+ * PRO TIER (Option B):
+ * Uses Claude Sonnet 4 when ANTHROPIC_API_KEY is configured and has active credits.
+ * Automatically routes to the Pro Flagship Groq pool when unconfigured or unfunded.
  */
 export async function callClaudeJSON(prompt: string): Promise<string> {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return callGeminiJSON(prompt)
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
+  if (!apiKey) {
+    return runGroqPool(prompt, PRO_FLAGSHIP_GROQ_MODELS, 4096)
+  }
+
+  if (Date.now() < claudeCooldownUntil) {
+    return runGroqPool(prompt, PRO_FLAGSHIP_GROQ_MODELS, 4096)
   }
 
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
-        "x-api-key": process.env.ANTHROPIC_API_KEY.trim(),
+        "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
       },
@@ -154,7 +175,7 @@ export async function callClaudeJSON(prompt: string): Promise<string> {
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: prompt }],
       }),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(18_000),
     })
 
     if (response.ok) {
@@ -162,11 +183,24 @@ export async function callClaudeJSON(prompt: string): Promise<string> {
       return data.content?.[0]?.text || "[]"
     }
 
-    console.warn(`⚠️ Claude returned ${response.status}, falling back to Groq model pool...`)
-    return callGeminiJSON(prompt)
-  } catch (err) {
-    console.warn("⚠️ Claude request timed out, falling back to Groq model pool...")
-    return callGeminiJSON(prompt)
+    if (
+      response.status === 400 ||
+      response.status === 401 ||
+      response.status === 402 ||
+      response.status === 429
+    ) {
+      console.warn(
+        `⚡ Claude returned ${response.status} (likely unfunded/rate-limited) — cooling down Claude for 15m and using Pro Flagship Groq pool.`
+      )
+      claudeCooldownUntil = Date.now() + CLAUDE_COOLDOWN_MS
+    } else {
+      console.warn(`⚠️ Claude returned ${response.status}, falling back to Pro Flagship Groq pool...`)
+    }
+
+    return runGroqPool(prompt, PRO_FLAGSHIP_GROQ_MODELS, 4096)
+  } catch {
+    console.warn("⚠️ Claude request timed out/failed, falling back to Pro Flagship Groq pool...")
+    return runGroqPool(prompt, PRO_FLAGSHIP_GROQ_MODELS, 4096)
   }
 }
 

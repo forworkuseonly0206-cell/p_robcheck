@@ -1,6 +1,6 @@
-// lib/precise-scanner.ts (COMPLETE FILE - replace the entire file with this)
-import { callGeminiJSON, callClaudeJSON, trackAICost } from '@/lib/openai'
-import { scanFiles, type FileInput } from '@/lib/analysis-engine'
+// lib/precise-scanner.ts (COMPLETE FILE)
+import { callGeminiJSON, callClaudeJSON, trackAICost } from "@/lib/openai"
+import { scanFiles, type FileInput } from "@/lib/analysis-engine"
 
 export type ScanOptions = {
   projectName?: string
@@ -10,41 +10,42 @@ export type ScanOptions = {
 }
 
 const LANGUAGE_EXTENSIONS: Record<string, string[]> = {
-  'javascript / typescript': ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs'],
-  javascript: ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx'],
-  typescript: ['.ts', '.tsx', '.js', '.jsx'],
-  python: ['.py', '.pyw', '.pyx'],
-  go: ['.go'],
-  java: ['.java', '.jsp'],
-  ruby: ['.rb', '.rake', '.gemspec'],
-  php: ['.php', '.phtml', '.php3', '.php4', '.php5'],
-  'c#': ['.cs', '.cshtml', '.razor'],
-  csharp: ['.cs', '.cshtml', '.razor'],
-  rust: ['.rs'],
-  cpp: ['.cpp', '.cc', '.cxx', '.c', '.h', '.hpp'],
-  c: ['.c', '.h', '.cpp', '.hpp'],
+  "javascript / typescript": [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"],
+  javascript: [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"],
+  typescript: [".ts", ".tsx", ".js", ".jsx"],
+  python: [".py", ".pyw", ".pyx"],
+  go: [".go"],
+  java: [".java", ".jsp"],
+  ruby: [".rb", ".rake", ".gemspec"],
+  php: [".php", ".phtml", ".php3", ".php4", ".php5"],
+  "c#": [".cs", ".cshtml", ".razor"],
+  csharp: [".cs", ".cshtml", ".razor"],
+  rust: [".rs"],
+  cpp: [".cpp", ".cc", ".cxx", ".c", ".h", ".hpp"],
+  c: [".c", ".h", ".cpp", ".hpp"],
 }
 
 const ALL_SUPPORTED_EXTENSIONS = Array.from(
   new Set(Object.values(LANGUAGE_EXTENSIONS).flat())
 )
 
-function filterByLanguage(files: FileInput[], language?: string): {
+function filterByLanguage(
+  files: FileInput[],
+  language?: string
+): {
   matched: FileInput[]
   skippedWarning?: string
   error?: string
 } {
-  // Always keep all supported code files so multi-language repositories (TS, Python, Go, Java, PHP, C++)
-  // never silently drop files when a user leaves the dropdown on the default language.
-  const allSupported = files.filter(f => {
+  const allSupported = files.filter((f) => {
     const lower = f.path.toLowerCase()
-    return ALL_SUPPORTED_EXTENSIONS.some(ext => lower.endsWith(ext))
+    return ALL_SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext))
   })
 
   if (allSupported.length === 0) {
     return {
       matched: [],
-      error: `No supported source code files were found in the project (${language || 'all'}).`,
+      error: `No supported source code files were found in the project (${language || "all"}).`,
     }
   }
 
@@ -55,7 +56,7 @@ export async function analyzeFiles(files: FileInput[], options: ScanOptions = {}
   const { matched, skippedWarning, error } = filterByLanguage(files, options.language)
   if (error) {
     return {
-      project: options.projectName || 'project',
+      project: options.projectName || "project",
       summary: { critical: 0, high: 0, medium: 0, low: 0 },
       totalEstimatedBountyUsd: 0,
       results: [],
@@ -71,7 +72,7 @@ export async function analyzeFiles(files: FileInput[], options: ScanOptions = {}
   }
 
   return {
-    project: options.projectName || 'project',
+    project: options.projectName || "project",
     ...report,
     warnings: mergedWarnings,
   }
@@ -81,7 +82,7 @@ export async function advancedAnalyzeFiles(files: FileInput[], options: ScanOpti
   const { matched, skippedWarning, error } = filterByLanguage(files, options.language)
   if (error) {
     return {
-      project: options.projectName || 'project',
+      project: options.projectName || "project",
       summary: { critical: 0, high: 0, medium: 0, low: 0 },
       totalEstimatedBountyUsd: 0,
       results: [],
@@ -113,7 +114,7 @@ export async function advancedAnalyzeFiles(files: FileInput[], options: ScanOpti
     await trackAICost({
       userId: options.userId,
       scanId: options.scanId,
-      model: 'claude-sonnet-4',
+      model: process.env.ANTHROPIC_API_KEY ? "claude-sonnet-4" : "pro-flagship-groq-pool",
       inputTokens,
       outputTokens,
       estimatedCost,
@@ -121,7 +122,7 @@ export async function advancedAnalyzeFiles(files: FileInput[], options: ScanOpti
   }
 
   return {
-    project: options.projectName || 'project',
+    project: options.projectName || "project",
     ...report,
     warnings: mergedWarnings,
   }
