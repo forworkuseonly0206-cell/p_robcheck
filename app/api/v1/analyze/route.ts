@@ -8,7 +8,7 @@ import crypto from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { getClientIp, HttpError } from '@/lib/auth-server'
-import { analyzeFile } from '@/lib/analysis-engine'
+import { analyzeFile, sanitizeFileContext } from '@/lib/analysis-engine'
 import { callGeminiJSON, callClaudeJSON } from '@/lib/openai'
 
 export const runtime = 'nodejs'
@@ -94,6 +94,8 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => null)
     const path = String(body?.path || 'file').slice(0, 300)
+    const language = typeof body?.language === 'string' ? body.language.slice(0, 40) : undefined
+    const context = sanitizeFileContext(body?.context)
     const content = typeof body?.content === 'string' ? body.content : ''
 
     if (!content.trim()) throw new HttpError('The file is empty', 400)
@@ -101,7 +103,7 @@ export async function POST(req: Request) {
     if (SENSITIVE_FILE.test(path)) throw new HttpError('This type of file is not analyzed, to protect your secrets', 400)
 
     const result = await analyzeFile(
-      { path, content },
+      { path, content, language, context },
       plan === 'pro' ? callClaudeJSON : callGeminiJSON
     )
 

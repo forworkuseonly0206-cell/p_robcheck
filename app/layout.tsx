@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://probcheck.in"),
   
   title: {
-    default: "ProbCheck - AI Vulnerability Scanner | Find Security Bugs in Code",
+    default: "ProbCheck",
     template: "%s | ProbCheck",
   },
   
@@ -57,10 +57,10 @@ export const metadata: Metadata = {
     description: "Free AI-powered scanner that finds security vulnerabilities instantly. No signup required.",
     images: [
       {
-        url: "/og-image.png",
+        url: "/icon.svg",
         width: 1200,
         height: 630,
-        alt: "ProbCheck - AI Security Scanner",
+        alt: "ProbCheck",
       },
     ],
   },
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "ProbCheck - AI Vulnerability Scanner",
     description: "Find security bugs in code instantly. Free AI-powered scanner.",
-    images: ["/og-image.png"],
+    images: ["/icon.svg"],
   },
   
   robots: {
@@ -84,7 +84,7 @@ export const metadata: Metadata = {
   },
   
   icons: {
-    icon: "/favicon.ico",
+    icon: "/icon.svg",
   },
   
   alternates: {

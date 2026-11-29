@@ -1,11 +1,11 @@
 // components/layout/header.tsx
 "use client"
-
+import { RoamingBug } from "@/components/ui/roaming-bug"
 import Link from "next/link"
 import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
-import { Menu, ArrowRight, User, LogOut, LayoutDashboard, Scan as ScanIcon, CreditCard } from "lucide-react"
+import { Menu, ArrowRight, LogOut, LayoutDashboard, Scan as ScanIcon, CreditCard } from "lucide-react"
 import { useState, useEffect } from "react"
 import { LogoLink } from "@/components/ui/logo"
 import { supabase, isSupabaseReady } from "@/lib/supabase"
@@ -42,8 +42,21 @@ export function Header() {
       setLoading(false)
       return
     }
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
+
+    const sb = supabase
+
+    // Get initial session and clear broken local refresh tokens automatically
+    sb.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (error) {
+        if (error.message?.toLowerCase().includes("refresh token")) {
+          await sb.auth.signOut({ scope: "local" })
+        }
+        setUser(null)
+        setProfile(null)
+        setLoading(false)
+        return
+      }
+
       setUser(session?.user ?? null)
       if (session?.user) {
         loadProfile(session.user.id)
@@ -54,7 +67,13 @@ export function Header() {
     // Listen for auth changes
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        setUser(null)
+        setProfile(null)
+        return
+      }
+
       setUser(session?.user ?? null)
       if (session?.user) {
         loadProfile(session.user.id)
@@ -67,53 +86,53 @@ export function Header() {
   }, [])
 
   const loadProfile = async (userId: string) => {
-     if (!supabase) return
-     console.log('📥 Loading profile for user:', userId)
-    const { data, error} = await supabase
+    if (!supabase) return
+    console.log('📥 Loading profile for user:', userId)
+    const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', userId)
       .single()
-    
-      // If profile exists, use it
-  if (data) {
-    console.log('✅ Profile loaded:', data)
-    setProfile(data)
-    return
-  }
-  
-  // If profile doesn't exist, create it
-  if (error && error.code === 'PGRST116') {
-    console.log('⚠️ Profile not found, creating...')
-    
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (user) {
-      const { data: newProfile, error: insertError } = await supabase
-        .from('profiles')
-        .insert({
-          id: userId,
-          email: user.email,
-          full_name: user.user_metadata?.full_name || null,
-          plan_type: 'free',
-          scans_remaining: 1,
-          scans_used: 0,
-        })
-        .select()
-        .single()
-      
-      if (insertError) {
-        console.error('❌ Failed to create profile:', insertError)
-      } else {
-        console.log('✅ Profile created:', newProfile)
-        setProfile(newProfile)
-      }
+
+    // If profile exists, use it
+    if (data) {
+      console.log('✅ Profile loaded:', data)
+      setProfile(data)
+      return
     }
-  } else if (error) {
-    console.error('❌ Error loading profile:', error)
+
+    // If profile doesn't exist, create it
+    if (error && error.code === 'PGRST116') {
+      console.log('⚠️ Profile not found, creating...')
+
+      const { data: { user } } = await supabase.auth.getUser()
+
+      if (user) {
+        const { data: newProfile, error: insertError } = await supabase
+          .from('profiles')
+          .insert({
+            id: userId,
+            email: user.email,
+            full_name: user.user_metadata?.full_name || null,
+            plan_type: 'free',
+            scans_remaining: 1,
+            scans_used: 0,
+          })
+          .select()
+          .single()
+
+        if (insertError) {
+          console.error('❌ Failed to create profile:', insertError)
+        } else {
+          console.log('✅ Profile created:', newProfile)
+          setProfile(newProfile)
+        }
+      }
+    } else if (error) {
+      console.error('❌ Error loading profile:', error)
+    }
   }
-}
-    
+
   const handleSignOut = async () => {
     if (!supabase) return
     await supabase.auth.signOut()
@@ -146,7 +165,7 @@ export function Header() {
         className="sticky top-0 z-50 w-full glass border-b border-white/5"
       >
         <div className="container flex h-16 items-center justify-between px-4 md:px-6">
-          <LogoLink size="md" />
+          <LogoLink size="md" headerNest />
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-1">
@@ -155,7 +174,7 @@ export function Header() {
               if (item.authRequired && !user) {
                 return null
               }
-              
+
               return (
                 <Link
                   key={item.href}
@@ -228,14 +247,14 @@ export function Header() {
             ) : (
               // Not logged in - Show auth buttons
               <>
-                <Button 
-                  variant="ghost" 
+                <Button
+                  variant="ghost"
                   className="hidden md:flex text-muted-foreground hover:text-foreground hover:bg-white/5"
                   onClick={() => openAuthDialog('signin')}
                 >
                   Sign In
                 </Button>
-                <Button 
+                <Button
                   className="hidden md:flex bg-primary text-primary-foreground hover:bg-primary/90 glow-sm group"
                   onClick={() => openAuthDialog('signup')}
                 >
@@ -258,7 +277,7 @@ export function Header() {
                     if (item.authRequired && !user) {
                       return null
                     }
-                    
+
                     return (
                       <Link
                         key={item.href}
@@ -270,7 +289,7 @@ export function Header() {
                       </Link>
                     )
                   })}
-                  
+
                   {/* Mobile Auth Buttons */}
                   <div className="flex flex-col gap-3 mt-6 pt-6 border-t border-white/10">
                     {user ? (
@@ -280,15 +299,15 @@ export function Header() {
                           <p className="text-xs text-muted-foreground">{user.email}</p>
                           <p className="text-xs text-primary mt-1 capitalize">{profile?.plan_type || 'Free'} Plan</p>
                         </div>
-                        <Button 
-                          variant="outline" 
+                        <Button
+                          variant="outline"
                           className="w-full border-white/10 bg-transparent hover:bg-white/5"
                           onClick={() => window.location.href = '/pricing'}
                         >
                           Upgrade Plan
                         </Button>
-                        <Button 
-                          variant="outline" 
+                        <Button
+                          variant="outline"
                           className="w-full border-red-500/20 bg-transparent hover:bg-red-500/10 text-red-400"
                           onClick={handleSignOut}
                         >
@@ -297,8 +316,8 @@ export function Header() {
                       </>
                     ) : (
                       <>
-                        <Button 
-                          variant="outline" 
+                        <Button
+                          variant="outline"
                           className="w-full border-white/10 bg-transparent hover:bg-white/5"
                           onClick={() => {
                             setIsOpen(false)
@@ -307,7 +326,7 @@ export function Header() {
                         >
                           Sign In
                         </Button>
-                        <Button 
+                        <Button
                           className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
                           onClick={() => {
                             setIsOpen(false)
@@ -326,6 +345,7 @@ export function Header() {
         </div>
       </motion.header>
 
+      <RoamingBug />
       {/* Auth Dialog */}
       <AuthDialog
         open={showAuthDialog}

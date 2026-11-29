@@ -13,6 +13,7 @@ import { ScrollStory } from "@/components/landing/scroll-story"
 import { AttackStorySection } from "@/components/landing/attack-story-section"
 import { HowItWorksSection } from "@/components/landing/how-it-works-section"
 import { ExtensionSection } from "@/components/landing/extension-section"
+import { RoamingBug } from "@/components/ui/roaming-bug"
 
 export default function HomePage() {
   const jsonLd = {
