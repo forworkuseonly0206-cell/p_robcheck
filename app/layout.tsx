@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   },
   
   description:
-    "Free AI-powered vulnerability scanner that finds security bugs in your code instantly. Scan JavaScript, Python, Java, PHP & more. No signup required. Trusted by 10,000+ developers.",
+    "Vulnerability scanner that finds security bugs in your code instantly. Scan JavaScript, Python, Java, PHP & more. No signup required. Trusted by 10,000+ developers.",
   
   keywords: [
     "vulnerability scanner",
